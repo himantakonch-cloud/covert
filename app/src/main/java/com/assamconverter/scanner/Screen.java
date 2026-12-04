@@ -82,11 +82,12 @@ final class Screen {
         // the two scan buttons
         LinearLayout tiles = Ui.row(c);
         tiles.setGravity(Gravity.TOP);
+        tiles.setBaselineAligned(false);
         tiles.addView(tile(true, R.drawable.ic_doc, "Scan document", "Takes the picture by itself and cuts out the page", v -> a.scanDocument()),
-                Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         tiles.addView(Ui.gap(c, 12));
         tiles.addView(tile(false, R.drawable.ic_id, "Scan ID card", "Front and back on one A4 page", v -> a.scanIdCard()),
-                Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Ui.margins(tiles, 0, 20, 0, 0);
         page.addView(tiles);
 
@@ -129,7 +130,7 @@ final class Screen {
         LinearLayout t = Ui.col(c);
         t.setPadding(dp(16), dp(16), dp(16), dp(18));
         t.setBackground(main ? Glass.tinted(c, 0xF2FF8146, 0xF0D9381E, 24) : Glass.panel(c, 24));
-        t.setMinimumHeight(dp(150));
+        t.setMinimumHeight(dp(168));
         FrameLayout ic = main ? Glass.icon(c, icon, 0x59FFFFFF, 0x26FFFFFF, 48, 24) : Glass.icon(c, icon, BLUE[0], BLUE[1], 48, 24);
         t.addView(ic);
         TextView tt = Ui.text(c, title, 17, main ? 0xFFFFFFFF : ink(), true);
@@ -292,7 +293,7 @@ final class Screen {
         if (s.startsWith("sending")) { t = "Sending to computer…"; col = Ui.col(c, R.color.accent); }
         else if (s.startsWith("waiting")) { t = "Sent · waiting for the computer"; col = Ui.col(c, R.color.amber); }
         else if (s.equals("done")) { t = "✓ On computer"; col = Ui.col(c, R.color.green); }
-        else if (s.startsWith("failed")) { t = "Not sent · tap ⋮ to send again"; col = Ui.col(c, R.color.amber); }
+        else if (s.startsWith("failed")) { t = "Not sent yet"; col = Ui.col(c, R.color.amber); }
         else return null;
         TextView chip = Ui.text(c, t, 12, col, true);
         chip.setTypeface(Typeface.DEFAULT_BOLD);
