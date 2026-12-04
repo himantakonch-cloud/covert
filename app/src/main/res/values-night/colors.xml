@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#14110C</color>
+    <color name="card">#1F1A14</color>
+    <color name="ink">#F3ECDD</color>
+    <color name="ink2">#CFC4AD</color>
+    <color name="ink3">#998C72</color>
+    <color name="line">#3A3227</color>
+    <color name="accent">#FF6B2D</color>
+    <color name="accentSoft">#3A1E12</color>
+    <color name="green">#4ADE80</color>
+    <color name="greenSoft">#123020</color>
+    <color name="amber">#FBBF24</color>
+    <color name="amberSoft">#3A2A0E</color>
+    <color name="blue">#8EA8F0</color>
+    <color name="blueSoft">#1A2340</color>
+</resources>
