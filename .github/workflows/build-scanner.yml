@@ -75,6 +75,14 @@ jobs:
           ls -la AC-Scanner.apk
           sha256sum AC-Scanner.apk
 
+      - name: Draw the screens (preview pictures)
+        continue-on-error: true
+        run: |
+          gradle :app:recordPaparazziDebug --no-daemon --stacktrace
+          mkdir -p preview
+          for f in app/src/test/snapshots/images/*.png; do cp "$f" "preview/preview-$(basename "$f" | sed -E 's/.*ScreenshotTest_//')"; done
+          ls -la preview
+
       - uses: actions/upload-artifact@v4
         if: env.TEST_ONLY != '1'
         with:
@@ -91,4 +99,6 @@ jobs:
           body: |
             AC Scanner APK — version ${{ env.APP_VERSION_NAME }}, build ${{ env.APP_VERSION_CODE }}.
             Upload AC-Scanner.apk to public_html/scan/ on the website so visitors can download it from assamconverter.com/scan/
-          files: AC-Scanner.apk
+          files: |
+            AC-Scanner.apk
+            preview/*.png

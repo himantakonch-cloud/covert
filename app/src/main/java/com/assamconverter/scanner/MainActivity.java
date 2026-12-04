@@ -71,8 +71,6 @@ public class MainActivity extends AppCompatActivity {
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private FrameLayout root;
-    private LinearLayout linkBox, listBox;
-    private TextView countText;
     private AlertDialog busy;
 
     private String mode = MODE_DOC;
@@ -137,208 +135,56 @@ public class MainActivity extends AppCompatActivity {
 
     // ------------------------------------------------------------------ screen
 
+    private Screen screen;
+    private final List<Scans.Item> shown = new ArrayList<>();
+
     private void buildScreen() {
-        root = new FrameLayout(this);
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
-        LinearLayout page = Ui.col(this);
-        page.setPadding(dp(18), dp(14), dp(18), dp(28));
-        sv.addView(page);
-        root.addView(sv);
+        // draw behind the status bar so the glass background reaches the top edge
+        int top = 0;
+        if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(0x00000000);
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+            if (Build.VERSION.SDK_INT >= 23 && !Glass.night(this)) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
+            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            top = id > 0 ? getResources().getDimensionPixelSize(id) : dp(24);
+        }
+        screen = new Screen(this, new Screen.Actions() {
+            @Override public void scanDocument() { startDocScan(); }
+            @Override public void scanIdCard() { startIdScan(); }
+            @Override public void settings() { showSettings(); }
+            @Override public void link() { scanLinkCode(); }
+            @Override public void unlink() { net.execute(() -> { Link.bye(MainActivity.this); ui.post(() -> { computerAlive = null; drawLinkBox(); refreshList(); }); }); }
+            @Override public void open(int i) { if (i < shown.size()) MainActivity.this.open(shown.get(i)); }
+            @Override public void more(View anchor, int i) { if (i < shown.size()) itemMenu(anchor, shown.get(i)); }
+        }, top);
+        root = (FrameLayout) screen.view();
         setContentView(root);
-
-        // title row
-        LinearLayout top = Ui.row(this);
-        LinearLayout titles = Ui.col(this);
-        titles.addView(Ui.serif(this, getString(R.string.app_name), 26, c(R.color.ink)));
-        TextView sub = Ui.text(this, "by Assam Converter · free, no login", 12.5f, c(R.color.ink3), false);
-        titles.addView(sub);
-        top.addView(titles, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        ImageView gear = Ui.icon(this, R.drawable.ic_settings, c(R.color.ink2), 24);
-        gear.setPadding(dp(8), dp(8), dp(8), dp(8));
-        gear.setLayoutParams(Ui.lp(dp(44), dp(44)));
-        gear.setBackground(Ui.press(this, 0x00000000, 0, 22));
-        gear.setContentDescription("Settings");
-        gear.setOnClickListener(v -> showSettings());
-        top.addView(gear);
-        page.addView(top);
-
-        // two big scan buttons
-        LinearLayout tiles = Ui.row(this);
-        tiles.setGravity(Gravity.TOP);
-        tiles.addView(tile(R.drawable.ic_doc, "Scan document", "Auto capture · auto crop · A4 PDF", true, v -> startDocScan()), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        tiles.addView(Ui.gap(this, 12));
-        tiles.addView(tile(R.drawable.ic_id, "Scan ID card", "Front and back on one A4 page", false, v -> startIdScan()), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Ui.margins(tiles, 0, 18, 0, 0);
-        page.addView(tiles);
-
-        // link to computer
-        linkBox = Ui.col(this);
-        Ui.margins(linkBox, 0, 14, 0, 0);
-        page.addView(linkBox);
-        drawLinkBox();
-
-        // list
-        LinearLayout head = Ui.row(this);
-        head.addView(Ui.serif(this, "Your scans", 19, c(R.color.ink)), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        countText = Ui.text(this, "", 13, c(R.color.ink3), false);
-        head.addView(countText);
-        Ui.margins(head, 2, 26, 2, 8);
-        page.addView(head);
-        listBox = Ui.col(this);
-        page.addView(listBox);
-    }
-
-    private View tile(int icon, String title, String sub, boolean main, View.OnClickListener l) {
-        LinearLayout t = Ui.col(this);
-        t.setPadding(dp(16), dp(16), dp(16), dp(16));
-        t.setBackground(main ? Ui.press(this, c(R.color.accent), 0, 20) : Ui.press(this, c(R.color.card), c(R.color.line), 20));
-        t.setMinimumHeight(dp(138));
-        FrameLayout ic = new FrameLayout(this);
-        ic.setBackground(Ui.round(this, main ? 0x33FFFFFF : c(R.color.blueSoft), 0, 12));
-        ImageView i = Ui.icon(this, icon, main ? 0xFFFFFFFF : c(R.color.blue), 24);
-        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER);
-        ic.addView(i, ip);
-        t.addView(ic, Ui.lp(dp(44), dp(44)));
-        TextView tt = Ui.text(this, title, 16.5f, main ? 0xFFFFFFFF : c(R.color.ink), true);
-        Ui.margins(tt, 0, 14, 0, 2);
-        t.addView(tt);
-        t.addView(Ui.text(this, sub, 12.5f, main ? 0xE6FFFFFF : c(R.color.ink3), false));
-        t.setClickable(true);
-        t.setFocusable(true);
-        t.setContentDescription(title);
-        t.setOnClickListener(l);
-        return t;
     }
 
     private void drawLinkBox() {
-        linkBox.removeAllViews();
+        if (screen == null) return;
         boolean on = Link.linked(this);
-        LinearLayout card = Ui.col(this);
-        card.setPadding(dp(16), dp(14), dp(16), dp(16));
-        boolean away = on && Boolean.FALSE.equals(computerAlive);
-        card.setBackground(Ui.round(this, on ? (away ? c(R.color.amberSoft) : c(R.color.greenSoft)) : c(R.color.card), on ? 0 : c(R.color.line), 18));
-
-        LinearLayout r = Ui.row(this);
-        if (on) {
-            View dot = new View(this);
-            dot.setBackground(Ui.round(this, away ? c(R.color.amber) : c(R.color.green), 0, 6));
-            r.addView(dot, Ui.lp(dp(11), dp(11)));
-            r.addView(Ui.gap(this, 10));
-        } else {
-            r.addView(Ui.icon(this, R.drawable.ic_computer, c(R.color.ink2), 22));
-            r.addView(Ui.gap(this, 10));
-        }
-        LinearLayout tx = Ui.col(this);
-        tx.addView(Ui.text(this, on ? (away ? "Computer page is closed" : "Linked to computer") : "Get scans on your computer", 15.5f, c(R.color.ink), true));
-        String s = on
-                ? (away ? "Open assamconverter.com/scan on the computer and link again. Scans stay saved here."
-                        : "Every new scan downloads on the computer by itself.")
-                : "Open assamconverter.com/scan on the computer, then scan the code shown there. No login.";
-        TextView st = Ui.text(this, s, 13, c(R.color.ink2), false);
-        Ui.margins(st, 0, 2, 0, 0);
-        tx.addView(st);
-        r.addView(tx, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        card.addView(r);
-
-        LinearLayout btns = Ui.row(this);
-        Ui.margins(btns, 0, 12, 0, 0);
-        if (on) {
-            if (away) {
-                TextView again = Ui.button(this, "Link again", true);
-                again.setOnClickListener(v -> scanLinkCode());
-                btns.addView(again, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-                btns.addView(Ui.gap(this, 10));
-            }
-            TextView un = Ui.button(this, "Unlink", false);
-            un.setOnClickListener(v -> { net.execute(() -> { Link.bye(this); ui.post(() -> { computerAlive = null; drawLinkBox(); refreshList(); }); }); });
-            btns.addView(un, Ui.lp(away ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, away ? 1 : 0));
-        } else {
-            TextView link = Ui.button(this, "Link to computer", true);
-            link.setCompoundDrawablePadding(dp(8));
-            android.graphics.drawable.Drawable qr = ContextCompat.getDrawable(this, R.drawable.ic_qr);
-            if (qr != null) { qr = qr.mutate(); qr.setBounds(0, 0, dp(20), dp(20)); qr.setTint(0xFFFFFFFF); link.setCompoundDrawables(qr, null, null, null); }
-            link.setOnClickListener(v -> scanLinkCode());
-            btns.addView(link, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-        card.addView(btns);
-        linkBox.addView(card);
+        screen.setLink(!on ? Screen.LINK_OFF : Boolean.FALSE.equals(computerAlive) ? Screen.LINK_AWAY : Screen.LINK_ON);
     }
 
     private void refreshList() {
-        if (listBox == null) return;
-        listBox.removeAllViews();
-        List<Scans.Item> items = Scans.list(this);
-        countText.setText(items.isEmpty() ? "" : items.size() + (items.size() == 1 ? " file" : " files"));
-        if (items.isEmpty()) {
-            TextView e = Ui.text(this, "No scans yet.\nTap Scan document or Scan ID card to start. Your PDFs are kept here on your phone and in Downloads › AC Scanner.", 14, c(R.color.ink3), false);
-            e.setGravity(Gravity.CENTER);
-            e.setPadding(dp(18), dp(26), dp(18), dp(26));
-            e.setBackground(Ui.round(this, 0x00000000, c(R.color.line), 16));
-            listBox.addView(e);
-            return;
-        }
+        if (screen == null) return;
+        shown.clear();
+        shown.addAll(Scans.list(this));
         SimpleDateFormat df = new SimpleDateFormat("d MMM, h:mm a", Locale.getDefault());
-        for (Scans.Item it : items) listBox.addView(row(it, df));
-    }
-
-    private View row(Scans.Item it, SimpleDateFormat df) {
-        LinearLayout r = Ui.row(this);
-        r.setPadding(dp(10), dp(10), dp(4), dp(10));
-        r.setBackground(Ui.press(this, c(R.color.card), c(R.color.line), 16));
-        Ui.margins(r, 0, 0, 0, 8);
-
-        ImageView th = new ImageView(this);
-        th.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        th.setBackground(Ui.round(this, 0xFFFFFFFF, c(R.color.line), 6));
-        th.setPadding(dp(1), dp(1), dp(1), dp(1));
-        Bitmap b = it.thumb().isFile() ? BitmapFactory.decodeFile(it.thumb().getAbsolutePath()) : null;
-        if (b != null) th.setImageBitmap(b); else { th.setImageResource(R.drawable.ic_doc); th.setColorFilter(c(R.color.ink3)); th.setScaleType(ImageView.ScaleType.CENTER_INSIDE); }
-        th.setClipToOutline(true);
-        r.addView(th, Ui.lp(dp(46), dp(60)));
-        r.addView(Ui.gap(this, 12));
-
-        LinearLayout tx = Ui.col(this);
-        TextView name = Ui.text(this, it.name(), 15, c(R.color.ink), true);
-        name.setSingleLine(true);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tx.addView(name);
-        String info = (it.kind().equals("id") ? "ID card · " : it.pages() + (it.pages() == 1 ? " page · " : " pages · "))
-                + Formatter.formatShortFileSize(this, it.pdf.length()) + " · " + df.format(new Date(it.created()));
-        tx.addView(Ui.text(this, info, 12.5f, c(R.color.ink3), false));
-        TextView chip = statusChip(it.sent());
-        if (chip != null) {
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cp.topMargin = dp(6);
-            tx.addView(chip, cp);
+        List<Screen.Row> rows = new ArrayList<>();
+        for (Scans.Item it : shown) {
+            Screen.Row r = new Screen.Row();
+            r.name = it.name();
+            r.idCard = it.kind().equals("id");
+            r.info = (r.idCard ? "ID card · " : it.pages() + (it.pages() == 1 ? " page · " : " pages · "))
+                    + Formatter.formatShortFileSize(this, it.pdf.length()) + " · " + df.format(new Date(it.created()));
+            r.status = it.sent();
+            r.thumb = it.thumb().isFile() ? BitmapFactory.decodeFile(it.thumb().getAbsolutePath()) : null;
+            rows.add(r);
         }
-        r.addView(tx, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        ImageView more = Ui.icon(this, R.drawable.ic_more, c(R.color.ink2), 24);
-        more.setPadding(dp(10), dp(10), dp(10), dp(10));
-        more.setLayoutParams(Ui.lp(dp(44), dp(44)));
-        more.setBackground(Ui.press(this, 0x00000000, 0, 22));
-        more.setContentDescription("More for " + it.name());
-        more.setOnClickListener(v -> itemMenu(v, it));
-        r.addView(more);
-
-        r.setOnClickListener(v -> open(it));
-        r.setOnLongClickListener(v -> { itemMenu(more, it); return true; });
-        return r;
-    }
-
-    private TextView statusChip(String s) {
-        String t; int fg, bg;
-        if (s == null || s.isEmpty()) return null;
-        if (s.equals("sending") || s.startsWith("sending")) { t = "Sending to computer…"; fg = c(R.color.accent); bg = c(R.color.accentSoft); }
-        else if (s.startsWith("waiting")) { t = "Sent · waiting for the computer"; fg = c(R.color.amber); bg = c(R.color.amberSoft); }
-        else if (s.equals("done")) { t = "✓ On computer"; fg = c(R.color.green); bg = c(R.color.greenSoft); }
-        else if (s.startsWith("failed")) { t = "Not sent · tap ⋮ to try again"; fg = c(R.color.amber); bg = c(R.color.amberSoft); }
-        else return null;
-        TextView chip = Ui.text(this, t, 12, fg, true);
-        chip.setPadding(dp(8), dp(3), dp(8), dp(3));
-        chip.setBackground(Ui.round(this, bg, 0, 20));
-        return chip;
+        screen.setRows(rows);
     }
 
     // ------------------------------------------------------------------ scanning
