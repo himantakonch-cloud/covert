@@ -78,6 +78,9 @@ public class MainActivity extends AppCompatActivity {
     private String pendingDownloadsCopy;   // Android 9 and older: copy after the permission is given
     private Boolean computerAlive;         // last answer from the website (null = not asked yet)
 
+    private File readyApk;                 // downloaded update waiting for "allow installs"
+    private boolean installAfterPermission, updateDialogShown, checkingUpdate;
+
     private ActivityResultLauncher<IntentSenderRequest> scanLauncher;
     private ActivityResultLauncher<String> storagePermission;
 
@@ -121,6 +124,8 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         refreshList();
         checkComputer();
+        if (installAfterPermission && readyApk != null && Updater.canInstall(this)) { installAfterPermission = false; Updater.install(this, readyApk); }
+        else checkForUpdate(false);
     }
 
     @Override
@@ -542,6 +547,115 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
+    // ------------------------------------------------------------------ app updates
+
+    /** Ask assamconverter.com for a newer version (at most every 3 hours unless asked). */
+    private void checkForUpdate(boolean byHand) {
+        if (checkingUpdate || updateDialogShown) return;
+        SharedPreferences p = prefs();
+        boolean mustAsk = p.getInt("upd_required", 0) > BuildConfig.VERSION_CODE;
+        if (!byHand && !mustAsk && System.currentTimeMillis() - p.getLong("upd_checked", 0) < 3 * 3600_000L) return;
+        checkingUpdate = true;
+        if (byHand) showBusy("Checking for updates…");
+        net.execute(() -> {
+            Updater.Info info = null; String err = null;
+            try { info = Updater.check(); } catch (Exception e) { err = e.getMessage(); }
+            final Updater.Info fi = info; final String fe = err;
+            p.edit().putLong("upd_checked", System.currentTimeMillis()).putInt("upd_required", info != null && info.required() ? info.minCode : 0).apply();
+            ui.post(() -> {
+                checkingUpdate = false;
+                if (byHand) hideBusy();
+                if (isFinishing()) return;
+                if (fi == null) {
+                    Updater.cleanup(this);
+                    if (byHand) alert(fe != null ? "Couldn't check" : "You're up to date", fe != null ? fe + " Check the internet and try again." : "AC Scanner " + BuildConfig.VERSION_NAME + " is the latest version.");
+                    return;
+                }
+                if (!byHand && !fi.required() && p.getInt("upd_skip", 0) == fi.code) return;
+                showUpdate(fi);
+            });
+        });
+    }
+
+    private void showUpdate(Updater.Info info) {
+        updateDialogShown = true;
+        StringBuilder m = new StringBuilder("Version " + info.name + " is ready (you have " + BuildConfig.VERSION_NAME + ").");
+        if (info.notes != null && !info.notes.trim().isEmpty()) {
+            m.append("\n\nWhat's new:");
+            for (String line : info.notes.trim().split("\n")) if (!line.trim().isEmpty()) m.append("\n• ").append(line.trim().replaceFirst("^[-•*]\\s*", ""));
+        }
+        m.append("\n\n").append(Formatter.formatShortFileSize(this, info.size)).append(" download. Your scans stay as they are.");
+        if (info.required()) m.append("\n\nThis update is needed to keep using AC Scanner.");
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("Update available")
+                .setMessage(m.toString())
+                .setCancelable(!info.required())
+                .setPositiveButton("Update now", (d, w) -> downloadUpdate(info));
+        if (!info.required()) {
+            b.setNegativeButton("Later", null);
+            b.setNeutralButton("Skip this version", (d, w) -> prefs().edit().putInt("upd_skip", info.code).apply());
+        }
+        AlertDialog d = b.create();
+        d.setOnDismissListener(x -> updateDialogShown = false);
+        d.show();
+    }
+
+    private void downloadUpdate(Updater.Info info) {
+        LinearLayout l = Ui.col(this);
+        l.setPadding(dp(24), dp(20), dp(24), dp(8));
+        TextView t = Ui.text(this, "Downloading version " + info.name + "…", 15, c(R.color.ink), false);
+        l.addView(t);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        Ui.margins(bar, 0, 14, 0, 6);
+        l.addView(bar);
+        TextView pct = Ui.text(this, "0%", 13, c(R.color.ink3), false);
+        l.addView(pct);
+        final boolean[] stop = {false};
+        AlertDialog dl = new AlertDialog.Builder(this).setTitle("Updating AC Scanner").setView(l).setCancelable(false)
+                .setNegativeButton("Cancel", (d, w) -> stop[0] = true).create();
+        dl.show();
+        net.execute(() -> {
+            try {
+                File f = Updater.download(this, info, new Updater.Progress() {
+                    long last;
+                    @Override public void at(long done, long total) {
+                        long now = System.currentTimeMillis();
+                        if (now - last < 120 && done < total) return;
+                        last = now;
+                        int k = total > 0 ? (int) (1000 * done / total) : 0;
+                        ui.post(() -> { bar.setProgress(k); pct.setText((k / 10) + "%  ·  " + Formatter.formatShortFileSize(MainActivity.this, done)
+                                + (total > 0 ? " of " + Formatter.formatShortFileSize(MainActivity.this, total) : "")); });
+                    }
+                    @Override public boolean cancelled() { return stop[0]; }
+                });
+                ui.post(() -> { try { dl.dismiss(); } catch (Exception ignored) {} readyApk = f; installUpdate(info); });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    try { dl.dismiss(); } catch (Exception ignored) {}
+                    if (stop[0]) { if (info.required()) showUpdate(info); return; }
+                    new AlertDialog.Builder(this).setTitle("Update didn't download")
+                            .setMessage((e.getMessage() != null ? e.getMessage() : "Network problem.") + "\n\nCheck the internet and try again.")
+                            .setPositiveButton("Try again", (d, w) -> downloadUpdate(info))
+                            .setNegativeButton(info.required() ? "Close" : "Later", (d, w) -> { if (info.required()) finish(); })
+                            .setCancelable(!info.required()).show();
+                });
+            }
+        });
+    }
+
+    private void installUpdate(Updater.Info info) {
+        if (readyApk == null) return;
+        if (Updater.canInstall(this)) { Updater.install(this, readyApk); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("One-time permission")
+                .setMessage("To install updates, Android needs you to allow AC Scanner to \"install unknown apps\".\n\nOn the next screen, turn on \"Allow from this source\", then come back — the update will install.")
+                .setCancelable(!info.required())
+                .setPositiveButton("Open settings", (d, w) -> { installAfterPermission = true; Updater.askInstallPermission(this); })
+                .setNegativeButton(info.required() ? "Close" : "Later", (d, w) -> { if (info.required()) finish(); })
+                .show();
+    }
+
     // ------------------------------------------------------------------ settings & dialogs
 
     private void showSettings() {
@@ -571,6 +685,11 @@ public class MainActivity extends AppCompatActivity {
         s.addView(s1); s.addView(s2);
         s.check("big".equals(prefs().getString("idsize", "real")) ? s2.getId() : s1.getId());
         l.addView(s);
+
+        TextView upd = Ui.button(this, "Check for updates", false);
+        Ui.margins(upd, 0, 18, 0, 0);
+        upd.setOnClickListener(v -> checkForUpdate(true));
+        l.addView(upd);
 
         TextView about = Ui.text(this, "Your scans are kept only on this phone. When linked, a scan is locked on the phone with a key from the computer's QR code and passed on through assamconverter.com, which deletes it as soon as the computer receives it.\n\nVersion " + BuildConfig.VERSION_NAME, 12.5f, c(R.color.ink3), false);
         Ui.margins(about, 0, 16, 0, 0);
