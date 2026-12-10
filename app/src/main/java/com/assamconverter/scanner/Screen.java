@@ -111,10 +111,10 @@ final class Screen {
         LinearLayout tiles = Ui.row(c);
         tiles.setGravity(Gravity.TOP);
         tiles.setBaselineAligned(false);
-        tiles.addView(tile(R.drawable.ic_id, BLUE, "ID card", "Front + back on one A4 page", v -> a.scanIdCard()),
+        tiles.addView(tile(R.drawable.ic_id, BLUE, "ID card", "Both sides on one A4", v -> a.scanIdCard()),
                 Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         tiles.addView(Ui.gap(c, 12));
-        tiles.addView(tile(R.drawable.ic_qr, VIOLET, "Read QR code", "See the link before you open it", v -> a.readQr()),
+        tiles.addView(tile(R.drawable.ic_qr, VIOLET, "Read QR code", "See the link first", v -> a.readQr()),
                 Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Ui.margins(tiles, 0, 12, 0, 0);
         page.addView(tiles);
