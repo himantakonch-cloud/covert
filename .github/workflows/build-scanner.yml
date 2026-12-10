@@ -82,7 +82,7 @@ jobs:
           mkdir -p preview
           mkdir -p videoshots
           for f in app/src/test/snapshots/images/*ScreenshotTest_*.png; do cp "$f" "preview/preview-$(basename "$f" | sed -E 's/.*ScreenshotTest_//')"; done
-          for f in app/src/test/snapshots/images/*VideoShots_*.png; do [ -f "$f" ] && cp "$f" "videoshots/$(basename "$f" | sed -E 's/.*VideoShots_//')"; done
+          for f in app/src/test/snapshots/images/*VideoShots_*.png; do [ -f "$f" ] && cp "$f" "videoshots/video-$(basename "$f" | sed -E 's/.*VideoShots_//')"; done
           ls -la preview videoshots
 
       - uses: actions/upload-artifact@v4
@@ -113,3 +113,4 @@ jobs:
           files: |
             AC-Scanner.apk
             preview/*.png
+            videoshots/*.png
