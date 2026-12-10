@@ -158,6 +158,7 @@ public class MainActivity extends AppCompatActivity {
             @Override public void scanDocument() { startDocScan(); }
             @Override public void scanIdCard() { startIdScan(); }
             @Override public void settings() { showSettings(); }
+            @Override public void readQr() { MainActivity.this.readQr(); }
             @Override public void link() { scanLinkCode(); }
             @Override public void unlink() { net.execute(() -> { Link.bye(MainActivity.this); ui.post(() -> { computerAlive = null; drawLinkBox(); refreshList(); }); }); }
             @Override public void open(int i) { if (i < shown.size()) MainActivity.this.open(shown.get(i)); }
@@ -186,6 +187,7 @@ public class MainActivity extends AppCompatActivity {
             r.info = (r.idCard ? "ID card · " : it.pages() + (it.pages() == 1 ? " page · " : " pages · "))
                     + Formatter.formatShortFileSize(this, it.pdf.length()) + " · " + df.format(new Date(it.created()));
             r.status = it.sent();
+            r.when = it.created();
             r.thumb = it.thumb().isFile() ? BitmapFactory.decodeFile(it.thumb().getAbsolutePath()) : null;
             rows.add(r);
         }
@@ -382,9 +384,75 @@ public class MainActivity extends AppCompatActivity {
                 .enableAutoZoom()
                 .build();
         GmsBarcodeScanning.getClient(this, o).startScan()
-                .addOnSuccessListener(b -> onLinkCode(b.getRawValue()))
+                .addOnSuccessListener(b -> {
+                    String raw = b.getRawValue();
+                    if (Link.parse(raw) != null) onLinkCode(raw);
+                    else showQr(Qr.read(raw), "This isn't a computer link code. On the computer, open assamconverter.com/scan. Here is what this code says:");
+                })
                 .addOnFailureListener(e -> alert("Code reader not ready",
                         "The code reader comes from Google Play services and may still be downloading. Check the internet and try again in a minute.\n\n(" + e.getMessage() + ")"));
+    }
+
+    // ------------------------------------------------------------------ reading any QR code
+
+    /** Read any QR code or barcode and show what it holds before anything is opened. */
+    private void readQr() {
+        GmsBarcodeScannerOptions o = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A,
+                        Barcode.FORMAT_UPC_E, Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_DATA_MATRIX, Barcode.FORMAT_AZTEC, Barcode.FORMAT_PDF417)
+                .enableAutoZoom()
+                .build();
+        GmsBarcodeScanning.getClient(this, o).startScan()
+                .addOnSuccessListener(b -> {
+                    String raw = b.getRawValue();
+                    if (raw != null && Link.parse(raw) != null) { onLinkCode(raw); return; }
+                    showQr(Qr.read(raw), null);
+                })
+                .addOnFailureListener(e -> alert("Code reader not ready",
+                        "The code reader comes from Google Play services and may still be downloading. Check the internet and try again in a minute.\n\n(" + e.getMessage() + ")"));
+    }
+
+    private void showQr(Qr.Info info, String heading) {
+        if (isFinishing()) return;
+        com.google.android.material.bottomsheet.BottomSheetDialog d = new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+        View v = QrResult.build(this, info, heading, new QrResult.Actions() {
+            @Override public void open(Qr.Info i) { d.dismiss(); openCode(i); }
+            @Override public void copy(Qr.Info i) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText(i.title, i.copy));
+                Toast.makeText(MainActivity.this, "Copied", Toast.LENGTH_SHORT).show();
+            }
+            @Override public void share(Qr.Info i) {
+                Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, i.raw);
+                startActivity(Intent.createChooser(s, "Share"));
+            }
+            @Override public void close() { d.dismiss(); }
+        });
+        int pad = dp(10);
+        v.setPadding(pad, 0, pad, pad);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(v);
+        d.setContentView(sv);
+        d.setOnShowListener(x -> {
+            View sheet = d.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+            if (sheet != null) {
+                sheet.setBackgroundColor(0x00000000);
+                com.google.android.material.bottomsheet.BottomSheetBehavior.from(sheet).setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+            }
+        });
+        d.show();
+    }
+
+    private void openCode(Qr.Info i) {
+        if (i.open == null) return;
+        Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(i.open)).addCategory(Intent.CATEGORY_BROWSABLE);
+        if (Qr.UPI.equals(i.kind)) v = Intent.createChooser(new Intent(Intent.ACTION_VIEW, Uri.parse(i.open)), "Pay with");
+        try { startActivity(v); }
+        catch (ActivityNotFoundException e) {
+            Toast.makeText(this, Qr.UPI.equals(i.kind) ? "No UPI app found on this phone." : "No app on this phone can open it. Use Copy instead.", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not open it. Use Copy instead.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void handleLinkIntent(Intent i) {

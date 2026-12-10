@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.NightMode
@@ -19,6 +22,7 @@ class ScreenshotTest {
     private val noop = object : Screen.Actions {
         override fun scanDocument() {}
         override fun scanIdCard() {}
+        override fun readQr() {}
         override fun settings() {}
         override fun link() {}
         override fun unlink() {}
@@ -42,26 +46,68 @@ class ScreenshotTest {
         return b
     }
 
+    private val now = System.currentTimeMillis()
+    private val hour = 3_600_000L
+
     private fun rows(): List<Screen.Row> = listOf(
-        Screen.Row().apply { name = "ID card 04-12-2026 23.52"; info = "ID card · 412 kB · 4 Dec, 11:52 PM"; status = "done"; idCard = true; thumb = page(true) },
-        Screen.Row().apply { name = "Scan 04-12-2026 23.40"; info = "3 pages · 1.2 MB · 4 Dec, 11:40 PM"; status = "sending"; thumb = page(false) },
-        Screen.Row().apply { name = "Land record Dhemaji"; info = "1 page · 380 kB · 3 Dec, 6:15 PM"; status = ""; thumb = page(false) },
-        Screen.Row().apply { name = "Scan 02-12-2026 10.05"; info = "2 pages · 760 kB · 2 Dec, 10:05 AM"; status = "failed:away"; thumb = page(false) },
+        Screen.Row().apply { name = "Aadhaar card"; info = "ID card · 412 kB · today, 11:52 AM"; status = "done"; idCard = true; thumb = page(true); `when` = now - hour },
+        Screen.Row().apply { name = "Scan 10-12-2026 11.40"; info = "3 pages · 1.2 MB · today, 11:40 AM"; status = "sending"; thumb = page(false); `when` = now - 2 * hour },
+        Screen.Row().apply { name = "Land record Dhemaji"; info = "1 page · 380 kB · yesterday, 6:15 PM"; status = ""; thumb = page(false); `when` = now - 26 * hour },
+        Screen.Row().apply { name = "PAN card"; info = "ID card · 298 kB · 5 Dec, 10:05 AM"; status = "failed:away"; idCard = true; thumb = page(true); `when` = now - 9 * 24 * hour },
+        Screen.Row().apply { name = "Electricity bill"; info = "2 pages · 760 kB · 2 Dec, 10:05 AM"; status = ""; thumb = page(false); `when` = now - 12 * 24 * hour },
     )
 
-    private fun shot(name: String, link: Int, list: List<Screen.Row>) {
+    private fun shot(name: String, link: Int, list: List<Screen.Row>, query: String = "", filter: Int = Screen.SHOW_ALL) {
         val s = Screen(paparazzi.context, noop, 0)
         s.setLink(link)
         s.setRows(list)
+        if (filter != Screen.SHOW_ALL) s.setFilter(filter)
+        if (query.isNotEmpty()) s.setQuery(query)
         paparazzi.snapshot(s.view(), name)
+    }
+
+    private val qrNoop = object : QrResult.Actions {
+        override fun open(info: Qr.Info?) {}
+        override fun copy(info: Qr.Info?) {}
+        override fun share(info: Qr.Info?) {}
+        override fun close() {}
+    }
+
+    /** the result card as it looks over the home screen */
+    private fun qrShot(name: String, raw: String, heading: String? = null) {
+        val ctx = paparazzi.context
+        val f = FrameLayout(ctx)
+        val home = Screen(ctx, noop, 0)
+        home.setRows(rows())
+        f.addView(home.view())
+        val dim = View(ctx); dim.setBackgroundColor(0x80000000.toInt())
+        f.addView(dim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val card = QrResult.build(ctx, Qr.read(raw), heading, qrNoop)
+        val pad = Ui.dp(ctx, 10f)
+        card.setPadding(pad, 0, pad, pad)
+        f.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        paparazzi.snapshot(f, name)
     }
 
     @Test fun light_linked() = shot("light_linked", Screen.LINK_ON, rows())
     @Test fun light_first_open() = shot("light_first_open", Screen.LINK_OFF, emptyList())
     @Test fun light_computer_closed() = shot("light_computer_closed", Screen.LINK_AWAY, rows().take(2))
+    @Test fun light_search() = shot("light_search", Screen.LINK_OFF, rows(), query = "card")
+    @Test fun light_search_none() = shot("light_search_none", Screen.LINK_OFF, rows(), query = "passport")
+    @Test fun light_filter_docs() = shot("light_filter_docs", Screen.LINK_ON, rows(), filter = Screen.SHOW_DOCS)
+    @Test fun qr_link() = qrShot("qr_link", "https://www.assamconverter.com/pdf/pdf_compress.php")
+    @Test fun qr_short_link() = qrShot("qr_short_link", "http://bit.ly/3xFree-Gift")
+    @Test fun qr_upi() = qrShot("qr_upi", "upi://pay?pa=ramstore@sbi&pn=Ram%20General%20Store&am=150&cu=INR")
+    @Test fun qr_wifi() = qrShot("qr_wifi", "WIFI:T:WPA;S:Konch Home;P:dhemaji2026;;")
+    @Test fun qr_not_link_code() = qrShot("qr_not_link_code", "Hello from Dhemaji!", "This isn't a computer link code. On the computer, open assamconverter.com/scan. Here is what this code says:")
 
     @Test fun dark_linked() {
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(nightMode = NightMode.NIGHT))
         shot("dark_linked", Screen.LINK_ON, rows())
+    }
+
+    @Test fun dark_qr_link() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(nightMode = NightMode.NIGHT))
+        qrShot("dark_qr_link", "https://www.youtube.com/@assamconverter")
     }
 }
