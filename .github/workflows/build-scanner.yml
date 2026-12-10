@@ -80,25 +80,14 @@ jobs:
         run: |
           gradle :app:recordPaparazziDebug --no-daemon --stacktrace
           mkdir -p preview
-          mkdir -p videoshots
-          for f in app/src/test/snapshots/images/*ScreenshotTest_*.png; do cp "$f" "preview/preview-$(basename "$f" | sed -E 's/.*ScreenshotTest_//')"; done
-          for f in app/src/test/snapshots/images/*VideoShots_*.png; do [ -f "$f" ] && cp "$f" "videoshots/video-$(basename "$f" | sed -E 's/.*VideoShots_//')"; done
-          ls -la preview videoshots
+          for f in app/src/test/snapshots/images/*.png; do cp "$f" "preview/preview-$(basename "$f" | sed -E 's/.*ScreenshotTest_//')"; done
+          ls -la preview
 
       - uses: actions/upload-artifact@v4
         if: env.TEST_ONLY != '1'
         with:
           name: AC-Scanner-${{ env.APP_VERSION_NAME }}
           path: AC-Scanner.apk
-
-      # full-size screen pictures (in strips) for making the app's promo video
-      - uses: actions/upload-artifact@v4
-        if: always()
-        continue-on-error: true
-        with:
-          name: video-shots
-          path: videoshots/
-          if-no-files-found: ignore
 
       - name: Publish to Releases
         if: env.TEST_ONLY != '1'
@@ -113,4 +102,3 @@ jobs:
           files: |
             AC-Scanner.apk
             preview/*.png
-            videoshots/*.png
