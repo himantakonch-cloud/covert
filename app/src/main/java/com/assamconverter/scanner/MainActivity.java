@@ -64,7 +64,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final String MODE_DOC = "doc", MODE_FRONT = "front", MODE_BACK = "back";
+    private static final String MODE_DOC = "doc", MODE_FRONT = "front", MODE_BACK = "back", MODE_ADD = "add", MODE_RETAKE = "retake";
 
     private final ExecutorService work = Executors.newSingleThreadExecutor();   // making PDFs
     private final ExecutorService net = Executors.newSingleThreadExecutor();    // talking to the website
@@ -75,6 +75,19 @@ public class MainActivity extends AppCompatActivity {
 
     private String mode = MODE_DOC;
     private String frontPath;              // ID card: the front side, waiting for the back
+
+    // pages scanned but not saved yet (the "Check your pages" screen)
+    private final List<Review.Page> review = new ArrayList<>();
+    private Review reviewUi;
+    private Editor editorUi;
+    private int retakeIndex = -1;
+    private int topInset;
+    private final androidx.activity.OnBackPressedCallback backCb = new androidx.activity.OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() {
+            if (editorUi != null) closeEditor();
+            else if (reviewUi != null) askDiscard();
+        }
+    };
     private String pendingDownloadsCopy;   // Android 9 and older: copy after the permission is given
     private Boolean computerAlive;         // last answer from the website (null = not asked yet)
 
@@ -103,6 +116,7 @@ public class MainActivity extends AppCompatActivity {
 
         buildScreen();
         refreshList();
+        getOnBackPressedDispatcher().addCallback(this, backCb);
         handleLinkIntent(getIntent());
     }
 
@@ -154,6 +168,7 @@ public class MainActivity extends AppCompatActivity {
             int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
             top = id > 0 ? getResources().getDimensionPixelSize(id) : dp(24);
         }
+        topInset = top;
         screen = new Screen(this, new Screen.Actions() {
             @Override public void scanDocument() { startDocScan(); }
             @Override public void scanIdCard() { startIdScan(); }
@@ -199,6 +214,11 @@ public class MainActivity extends AppCompatActivity {
     private void startDocScan() {
         mode = MODE_DOC;
         launchScanner(100);
+    }
+
+    private void scanMorePages() {
+        mode = MODE_ADD;
+        launchScanner(Math.max(1, 100 - review.size()));
     }
 
     private void startIdScan() {
@@ -261,7 +281,11 @@ public class MainActivity extends AppCompatActivity {
             makeIdCard(front, pages.get(0));
             return;
         }
-        if (!pages.isEmpty()) makeDocument(pages);
+        if (MODE_RETAKE.equals(mode) || MODE_ADD.equals(mode) || MODE_DOC.equals(mode)) {
+            String m = mode;
+            mode = MODE_DOC;
+            if (!pages.isEmpty()) importPages(pages, m);
+        }
     }
 
     private boolean copyUri(Uri u, File to) {
@@ -276,30 +300,187 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean high() { return prefs().getBoolean("high", false); }
 
-    private void makeDocument(List<Uri> pages) {
+    /** turn the reviewed pages into one A4 PDF (pages keep their order, turns and crops) */
+    private void makeDocument(List<Review.Page> pages, String wanted) {
         showBusy("Making your A4 PDF…");
         final boolean hq = high();
+        final List<Review.Page> list = new ArrayList<>(pages);
         work.execute(() -> {
             try {
                 Pdf pdf = new Pdf();
                 Bitmap thumb = null;
                 int maxSide = hq ? 2480 : 1754;      // A4 long side at about 210 / 150 dpi
                 int q = hq ? 90 : 82;
-                for (Uri u : pages) {
-                    Bitmap bm = Images.load(this, u, maxSide);
+                for (Review.Page pg : list) {
+                    Bitmap bm = Images.turn(Images.load(this, Uri.fromFile(pg.file), maxSide), pg.rot);
                     if (thumb == null) thumb = Images.thumb(bm, 160);
                     int idx = pdf.addImage(Images.jpeg(bm, q), bm.getWidth(), bm.getHeight());
                     pdf.addFullPage(idx);
                     bm.recycle();
                 }
-                String name = "Scan " + stamp();
+                String name = wanted == null || wanted.trim().isEmpty() ? "Scan " + stamp() : wanted.trim();
                 pdf.setTitle(name);
                 File tmp = new File(getCacheDir(), "making.pdf");
                 pdf.write(tmp);
                 Scans.Item it = Scans.add(this, tmp, name, pdf.pageCount(), "doc", thumb);
-                ui.post(() -> saved(it));
+                ui.post(() -> { clearReview(); closeReview(); saved(it); });
             } catch (Throwable e) {
                 ui.post(() -> { hideBusy(); alert("Could not make the PDF", String.valueOf(e.getMessage())); });
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ check your pages
+
+    /** copy the scanner's pictures to our own folder, then show them for checking */
+    private void importPages(List<Uri> uris, String how) {
+        showBusy(uris.size() > 1 ? "Getting your " + uris.size() + " pages ready…" : "Getting the page ready…");
+        work.execute(() -> {
+            List<Review.Page> got = new ArrayList<>();
+            File dir = new File(getCacheDir(), "review");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            for (Uri u : uris) {
+                File f = new File(dir, "p" + System.nanoTime() + ".jpg");
+                if (!copyUri(u, f)) continue;
+                Review.Page p = new Review.Page();
+                p.file = f;
+                try { p.thumb = Images.load(this, Uri.fromFile(f), 520); } catch (Exception ignored) {}
+                got.add(p);
+            }
+            ui.post(() -> {
+                hideBusy();
+                if (got.isEmpty()) { alert("Could not read the scan", "Please try again."); return; }
+                if (MODE_RETAKE.equals(how) && retakeIndex >= 0 && retakeIndex < review.size()) {
+                    Review.Page old = review.set(retakeIndex, got.get(0));
+                    //noinspection ResultOfMethodCallIgnored
+                    old.file.delete();
+                    closeEditor();
+                    retakeIndex = -1;
+                } else {
+                    if (MODE_DOC.equals(how)) clearReview();
+                    review.addAll(got);
+                }
+                showReview();
+                if (MODE_ADD.equals(how)) Snackbar.make(root, got.size() + (got.size() == 1 ? " page added" : " pages added"), Snackbar.LENGTH_SHORT).show();
+            });
+        });
+    }
+
+    private void showReview() {
+        if (reviewUi == null) {
+            reviewUi = new Review(this, review, "Scan " + stamp(), topInset, new Review.Actions() {
+                @Override public void back() { askDiscard(); }
+                @Override public void addPages() { scanMorePages(); }
+                @Override public void edit(int i) { openEditor(i); }
+                @Override public void delete(int i) { deletePage(i); }
+                @Override public void save(String name) {
+                    if (review.isEmpty()) return;
+                    View f = getCurrentFocus();
+                    if (f != null) ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(f.getWindowToken(), 0);
+                    makeDocument(review, name);
+                }
+            });
+            root.addView(reviewUi.view(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else reviewUi.update();
+        backCb.setEnabled(true);
+    }
+
+    private void closeReview() {
+        closeEditor();
+        if (reviewUi != null) { root.removeView(reviewUi.view()); reviewUi = null; }
+        backCb.setEnabled(false);
+    }
+
+    private void clearReview() {
+        for (Review.Page p : review) //noinspection ResultOfMethodCallIgnored
+            p.file.delete();
+        review.clear();
+    }
+
+    private void askDiscard() {
+        if (review.isEmpty()) { closeReview(); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Discard this scan?")
+                .setMessage(review.size() + (review.size() == 1 ? " page has" : " pages have") + " not been saved yet.")
+                .setPositiveButton("Keep editing", null)
+                .setNegativeButton("Discard", (d, w) -> { clearReview(); closeReview(); })
+                .show();
+    }
+
+    private void deletePage(int i) {
+        if (i < 0 || i >= review.size()) return;
+        closeEditor();
+        Review.Page gone = review.remove(i);
+        if (reviewUi != null) reviewUi.update();
+        Snackbar.make(root, "Page " + (i + 1) + " deleted", Snackbar.LENGTH_LONG)
+                .setAction("Undo", v -> { review.add(Math.min(i, review.size()), gone); if (reviewUi != null) reviewUi.update(); })
+                .addCallback(new Snackbar.Callback() {
+                    @Override public void onDismissed(Snackbar sb, int ev) {
+                        if (ev != DISMISS_EVENT_ACTION && !review.contains(gone)) //noinspection ResultOfMethodCallIgnored
+                            gone.file.delete();
+                    }
+                }).show();
+    }
+
+    private void openEditor(int i) {
+        if (i < 0 || i >= review.size() || editorUi != null) return;
+        Review.Page p = review.get(i);
+        showBusy("Opening the page…");
+        work.execute(() -> {
+            Bitmap big = null;
+            try { big = Images.turn(Images.load(this, Uri.fromFile(p.file), 1600), p.rot); } catch (Exception ignored) {}
+            Bitmap pic = big;
+            ui.post(() -> {
+                hideBusy();
+                if (pic == null) { alert("Could not open the page", "Please try again."); return; }
+                editorUi = new Editor(this, pic, "Page " + (i + 1) + " of " + review.size(), topInset, new Editor.Actions() {
+                    @Override public void cancel() { closeEditor(); }
+                    @Override public void retake() { retakeIndex = review.indexOf(p); mode = MODE_RETAKE; launchScanner(1); }
+                    @Override public void delete() { deletePage(review.indexOf(p)); }
+                    @Override public void done(int turns, android.graphics.RectF crop) { applyEdit(p, turns, crop, editorUi.cropView().cropped()); }
+                });
+                root.addView(editorUi.view(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                backCb.setEnabled(true);
+            });
+        });
+    }
+
+    private void closeEditor() {
+        if (editorUi != null) { root.removeView(editorUi.view()); editorUi = null; }
+    }
+
+    /** keep a turn as a number; bake a crop into a new picture */
+    private void applyEdit(Review.Page p, int turns, android.graphics.RectF crop, boolean cropped) {
+        int rot = (p.rot + turns * 90) % 360;
+        if (!cropped) {
+            p.rot = rot;
+            closeEditor();
+            if (reviewUi != null) reviewUi.update();
+            return;
+        }
+        showBusy("Cropping…");
+        work.execute(() -> {
+            try {
+                Bitmap bm = Images.turn(Images.load(this, Uri.fromFile(p.file), 3200), rot);
+                int x = Math.round(crop.left * bm.getWidth()), y = Math.round(crop.top * bm.getHeight());
+                int w = Math.max(1, Math.min(bm.getWidth() - x, Math.round(crop.width() * bm.getWidth())));
+                int h = Math.max(1, Math.min(bm.getHeight() - y, Math.round(crop.height() * bm.getHeight())));
+                Bitmap cut = Bitmap.createBitmap(bm, x, y, w, h);
+                File f = new File(p.file.getParentFile(), "p" + System.nanoTime() + ".jpg");
+                try (OutputStream o = new FileOutputStream(f)) { cut.compress(Bitmap.CompressFormat.JPEG, 94, o); }
+                Bitmap th = Images.thumb(cut, 520);
+                if (cut != bm) cut.recycle();
+                bm.recycle();
+                ui.post(() -> {
+                    //noinspection ResultOfMethodCallIgnored
+                    p.file.delete();
+                    p.file = f; p.rot = 0; p.thumb = th;
+                    hideBusy(); closeEditor();
+                    if (reviewUi != null) reviewUi.update();
+                });
+            } catch (Throwable e) {
+                ui.post(() -> { hideBusy(); alert("Could not crop the page", String.valueOf(e.getMessage())); });
             }
         });
     }

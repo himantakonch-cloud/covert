@@ -55,6 +55,17 @@ final class Images {
         return out.toByteArray();
     }
 
+    /** turn a picture clockwise by 0, 90, 180 or 270 degrees (the old one is recycled) */
+    static Bitmap turn(Bitmap bm, int degrees) {
+        int d = ((degrees % 360) + 360) % 360;
+        if (d == 0) return bm;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.postRotate(d);
+        Bitmap r = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+        if (r != bm) bm.recycle();
+        return r;
+    }
+
     /** a small preview for the list */
     static Bitmap thumb(Bitmap bm, int width) {
         float k = width / (float) bm.getWidth();

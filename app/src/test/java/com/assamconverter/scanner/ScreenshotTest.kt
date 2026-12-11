@@ -110,4 +110,40 @@ class ScreenshotTest {
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(nightMode = NightMode.NIGHT))
         qrShot("dark_qr_link", "https://www.youtube.com/@assamconverter")
     }
+
+    // ---------------- check your pages / edit a page
+    private fun reviewPages(): MutableList<Review.Page> = (0 until 5).map { k ->
+        Review.Page().apply { file = java.io.File("p$k.jpg"); thumb = page(k == 2); rot = if (k == 3) 90 else 0 }
+    }.toMutableList()
+
+    private val reviewNoop = object : Review.Actions {
+        override fun back() {}
+        override fun addPages() {}
+        override fun edit(index: Int) {}
+        override fun delete(index: Int) {}
+        override fun save(name: String?) {}
+    }
+
+    @Test fun review_pages() {
+        val r = Review(paparazzi.context, reviewPages(), "Land record Dhemaji", 0, reviewNoop)
+        paparazzi.snapshot(r.view(), "review_pages")
+    }
+
+    @Test fun dark_review_pages() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(nightMode = NightMode.NIGHT))
+        val r = Review(paparazzi.context, reviewPages(), "Scan 11-12-2026 13.40", 0, reviewNoop)
+        paparazzi.snapshot(r.view(), "dark_review_pages")
+    }
+
+    @Test fun edit_page() {
+        val big = android.graphics.Bitmap.createScaledBitmap(page(false), 640, 905, true)
+        val e = Editor(paparazzi.context, big, "Page 2 of 5", 0, object : Editor.Actions {
+            override fun cancel() {}
+            override fun done(turns: Int, crop: android.graphics.RectF?) {}
+            override fun retake() {}
+            override fun delete() {}
+        })
+        e.cropView().crop.set(0.06f, 0.05f, 0.94f, 0.88f)
+        paparazzi.snapshot(e.view(), "edit_page")
+    }
 }
