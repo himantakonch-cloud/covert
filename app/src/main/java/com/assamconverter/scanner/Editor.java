@@ -32,6 +32,8 @@ final class Editor {
     Editor(Context c, Bitmap picture, String title, int topInset, Actions a) {
         this.c = c;
         shown = picture;
+        crop = new CropView(c);
+        crop.setBitmap(shown);
         root = new FrameLayout(c);
         root.setBackgroundColor(0xFF141210);
         root.setClickable(true);
@@ -61,8 +63,6 @@ final class Editor {
         top.addView(doneBtn);
         col.addView(top);
 
-        crop = new CropView(c);
-        crop.setBitmap(shown);
         col.addView(crop, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         TextView hint = Ui.text(c, "Drag the orange corners to crop", 13, 0xB3FFFFFF, false);
