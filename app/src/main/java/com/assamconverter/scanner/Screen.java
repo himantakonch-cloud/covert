@@ -85,7 +85,9 @@ final class Screen {
 
         // ---- title
         LinearLayout top = Ui.row(c);
-        top.addView(Glass.icon(c, R.drawable.ic_doc, ORANGE[0], ORANGE[1], 42, 21));
+        FrameLayout logo = Glass.mono(c, R.drawable.ic_doc, 0xFFFF8A4C, 42, 21);
+        logo.setBackground(Glass.graphite(c, 13));
+        top.addView(logo);
         top.addView(Ui.gap(c, 12));
         LinearLayout titles = Ui.col(c);
         titles.addView(Ui.serif(c, c.getString(R.string.app_name), 23, ink()));
@@ -216,27 +218,38 @@ final class Screen {
 
     private View hero() {
         FrameLayout f = new FrameLayout(c);
-        f.setBackground(Glass.tinted(c, 0xF2FF8146, 0xF0D9381E, 26));
+        f.setBackground(Glass.graphite(c, 26));
         LinearLayout r = Ui.row(c);
-        r.setPadding(dp(18), dp(18), dp(16), dp(18));
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(18), dp(18), dp(14), dp(18));
         LinearLayout tx = Ui.col(c);
-        TextView kick = Ui.text(c, "A4 PDF · auto crop · clean-up", 11.5f, 0xD9FFFFFF, true);
-        kick.setLetterSpacing(0.04f);
-        tx.addView(kick);
-        TextView t = Ui.serif(c, "Scan a document", 24, 0xFFFFFFFF);
-        Ui.margins(t, 0, 6, 0, 4);
+        TextView t = Ui.text(c, "Scan document", 22, 0xFFFFFFFF, true);
+        t.setLetterSpacing(-0.01f);
         tx.addView(t);
-        tx.addView(Ui.text(c, "Hold the phone over the page. It finds the edges and takes the picture by itself.", 13, 0xEBFFFFFF, false));
+        TextView sub = Ui.text(c, "Auto capture, crop and clean-up. Many pages → one A4 PDF.", 13, 0xCCFFFFFF, false);
+        Ui.margins(sub, 0, 5, 0, 14);
+        tx.addView(sub);
+        TextView go = Ui.text(c, "Start scan", 14.5f, 0xFFFFFFFF, true);
+        go.setGravity(Gravity.CENTER_VERTICAL);
+        go.setPadding(dp(13), dp(9), dp(17), dp(10));
+        go.setBackground(Glass.orange(c, 22));
+        go.setCompoundDrawablePadding(dp(7));
+        android.graphics.drawable.Drawable sc = androidx.core.content.ContextCompat.getDrawable(c, R.drawable.ic_camera);
+        if (sc != null) { sc = sc.mutate(); sc.setBounds(0, 0, dp(18), dp(18)); sc.setTint(0xFFFFFFFF); go.setCompoundDrawables(sc, null, null, null); }
+        go.setElevation(dp(4));
+        tx.addView(go, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         r.addView(tx, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        r.addView(Ui.gap(c, 14));
-        FrameLayout go = Glass.icon(c, R.drawable.ic_doc, 0x59FFFFFF, 0x26FFFFFF, 58, 28);
-        r.addView(go);
+        r.addView(Ui.gap(c, 10));
+        View art = new View(c);
+        art.setBackground(new Glass.DocArt(c));
+        r.addView(art, Ui.lp(dp(100), dp(126)));
         f.addView(r);
         f.setClickable(true);
         f.setFocusable(true);
         f.setForeground(ripple(26));
         f.setContentDescription("Scan a document");
         f.setOnClickListener(v -> a.scanDocument());
+        f.setElevation(dp(6));
         f.setLayoutParams(Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return f;
     }
@@ -246,7 +259,7 @@ final class Screen {
         t.setPadding(dp(14), dp(14), dp(14), dp(16));
         t.setBackground(Glass.panel(c, 22));
         t.setMinimumHeight(dp(132));
-        t.addView(Glass.icon(c, icon, col[0], col[1], 42, 21));
+        t.addView(Glass.mono(c, icon, ink(), 42, 21));
         TextView tt = Ui.text(c, title, 16, ink(), true);
         Ui.margins(tt, 0, 14, 0, 2);
         t.addView(tt);
@@ -260,9 +273,9 @@ final class Screen {
     }
 
     private TextView glassButton(String s, boolean main) {
-        TextView b = Ui.text(c, s, 15, main ? 0xFFFFFFFF : ink(), true);
+        TextView b = Ui.text(c, s, 15, main ? Ui.col(c, R.color.onPrimary) : ink(), true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(main ? Glass.tinted(c, 0xF2FF8146, 0xF0D9381E, 16) : Glass.panel(c, 16));
+        b.setBackground(main ? Glass.primary(c, 16) : Glass.panel(c, 16));
         b.setPadding(dp(18), dp(12), dp(18), dp(12));
         b.setMinHeight(dp(46));
         b.setClickable(true);
@@ -280,8 +293,8 @@ final class Screen {
         card.setBackground(Glass.panel(c, 22));
 
         LinearLayout r = Ui.row(c);
-        int[] col = state == LINK_AWAY ? AMBER : TEAL;
-        r.addView(Glass.icon(c, R.drawable.ic_computer, col[0], col[1], 42, 21));
+        int glyph = state == LINK_ON ? Ui.col(c, R.color.green) : state == LINK_AWAY ? Ui.col(c, R.color.accent) : ink();
+        r.addView(Glass.mono(c, R.drawable.ic_computer, glyph, 42, 21));
         r.addView(Ui.gap(c, 12));
         LinearLayout tx = Ui.col(c);
         String title = state == LINK_ON ? "Linked to computer" : state == LINK_AWAY ? "Computer page is closed" : "Send scans to a computer";
@@ -408,9 +421,9 @@ final class Screen {
     }
 
     private View chip(String label, boolean on, int which) {
-        TextView t = Ui.text(c, label, 13, on ? 0xFFFFFFFF : ink2(), true);
+        TextView t = Ui.text(c, label, 13, on ? Ui.col(c, R.color.onPrimary) : ink2(), true);
         t.setPadding(dp(14), dp(7), dp(14), dp(8));
-        t.setBackground(on ? Ui.round(c, Ui.col(c, R.color.accent), 0, 18) : Glass.panel(c, 18));
+        t.setBackground(on ? Ui.round(c, Ui.col(c, R.color.primary), 0, 18) : Glass.panel(c, 18));
         t.setClickable(true);
         t.setFocusable(true);
         t.setOnClickListener(v -> { filter = which; drawList(); });
@@ -425,7 +438,7 @@ final class Screen {
         e.setGravity(Gravity.CENTER_HORIZONTAL);
         e.setPadding(dp(20), dp(24), dp(20), dp(24));
         e.setBackground(Glass.panel(c, 22));
-        e.addView(Glass.icon(c, icon, col[0], col[1], 44, 22));
+        e.addView(Glass.mono(c, icon, ink2(), 44, 22));
         TextView t1 = Ui.text(c, title, 15.5f, ink(), true);
         t1.setGravity(Gravity.CENTER);
         Ui.margins(t1, 0, 12, 0, 4);

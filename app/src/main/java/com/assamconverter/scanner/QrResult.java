@@ -73,7 +73,7 @@ final class QrResult {
         // kind + close
         LinearLayout top = Ui.row(c);
         int[] col = colours(info.kind);
-        top.addView(Glass.icon(c, icon(info.kind), col[0], col[1], 40, 20));
+        top.addView(Glass.mono(c, icon(info.kind), Ui.col(c, R.color.ink), 40, 20));
         top.addView(Ui.gap(c, 12));
         TextView kind = Ui.text(c, info.title.toUpperCase(java.util.Locale.ROOT), 12, ink3, true);
         kind.setLetterSpacing(0.08f);
@@ -173,13 +173,13 @@ final class QrResult {
         b.setGravity(Gravity.CENTER);
         b.setMinimumHeight(dp(c, 50));
         b.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-        b.setBackground(main ? Ui.press(c, Ui.col(c, R.color.accent), 0, 16) : Ui.press(c, Ui.col(c, R.color.paper), Ui.col(c, R.color.line), 16));
+        b.setBackground(main ? Ui.press(c, Ui.col(c, R.color.primary), 0, 16) : Ui.press(c, Ui.col(c, R.color.paper), Ui.col(c, R.color.line), 16));
         b.setClickable(true);
         b.setFocusable(true);
         b.setContentDescription(label);
-        b.addView(Ui.icon(c, icon, main ? 0xFFFFFFFF : Ui.col(c, R.color.ink2), 18));
+        b.addView(Ui.icon(c, icon, main ? Ui.col(c, R.color.onPrimary) : Ui.col(c, R.color.ink2), 18));
         b.addView(Ui.gap(c, 8));
-        TextView t = Ui.text(c, label, 15, main ? 0xFFFFFFFF : Ui.col(c, R.color.ink), true);
+        TextView t = Ui.text(c, label, 15, main ? Ui.col(c, R.color.onPrimary) : Ui.col(c, R.color.ink), true);
         t.setSingleLine(true);
         b.addView(t);
         return b;

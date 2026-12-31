@@ -53,9 +53,9 @@ final class Ui {
     }
 
     static TextView button(Context c, String s, boolean main) {
-        TextView b = text(c, s, 15, main ? 0xFFFFFFFF : col(c, R.color.ink), true);
+        TextView b = text(c, s, 15, main ? col(c, R.color.onPrimary) : col(c, R.color.ink), true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(main ? press(c, col(c, R.color.accent), 0, 14) : press(c, col(c, R.color.card), col(c, R.color.line), 14));
+        b.setBackground(main ? press(c, col(c, R.color.primary), 0, 14) : press(c, col(c, R.color.card), col(c, R.color.line), 14));
         b.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
         b.setClickable(true);
         b.setFocusable(true);

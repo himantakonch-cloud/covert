@@ -130,7 +130,7 @@ final class Review {
         // ---- bottom bar
         LinearLayout bar = Ui.row(c);
         bar.setPadding(dp(16), dp(12), dp(16), dp(14));
-        bar.setBackground(Ui.round(c, Glass.night(c) ? 0xF21C1A17 : 0xF2FFFDF8, Ui.col(c, R.color.line), 0));
+        bar.setBackground(Ui.round(c, Glass.night(c) ? 0xF2141519 : 0xF2FBFBFA, Ui.col(c, R.color.line), 0));
         TextView add = Ui.button(c, "Add page", false);
         add.setCompoundDrawablePadding(dp(6));
         android.graphics.drawable.Drawable plus = androidx.core.content.ContextCompat.getDrawable(c, R.drawable.ic_add);
@@ -223,7 +223,7 @@ final class Review {
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.round(width * 1.414f), MeasureSpec.EXACTLY));
             }
         };
-        sheet.setBackground(Ui.round(c, Glass.night(c) ? 0xFF2A2622 : 0xFFF1EBDD, 0, 12));
+        sheet.setBackground(Ui.round(c, Glass.night(c) ? 0xFF24262C : 0xFFE9E8E6, 0, 12));
         ImageView img = new ImageView(c);
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
         img.setPadding(dp(6), dp(6), dp(6), dp(6));
@@ -234,7 +234,7 @@ final class Review {
         num.setGravity(Gravity.CENTER);
         num.setMinWidth(dp(26));
         num.setPadding(dp(8), dp(3), dp(8), dp(4));
-        num.setBackground(Ui.round(c, 0xE61A1814, 0, 13));
+        num.setBackground(Ui.round(c, 0xE61F2127, 0, 13));
         FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         np.setMargins(dp(8), dp(8), 0, 0);
         sheet.addView(num, np);
@@ -272,10 +272,10 @@ final class Review {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(18));
         g.setColor(Glass.night(c) ? 0x14FFFFFF : 0x66FFFFFF);
-        g.setStroke(dp(2), Ui.col(c, R.color.accent), dp(8), dp(6));
+        g.setStroke(dp(1.5f), Glass.night(c) ? 0x40FFFFFF : 0x4D7D808B, dp(8), dp(6));
         card.setBackground(g);
         card.setMinimumHeight(dp(200));
-        card.addView(Glass.icon(c, R.drawable.ic_add, Screen.ORANGE[0], Screen.ORANGE[1], 48, 26));
+        card.addView(Glass.mono(c, R.drawable.ic_add, Ui.col(c, R.color.accent), 48, 26));
         TextView t = Ui.text(c, "Add page", 15, ink(), true);
         Ui.margins(t, 0, 12, 0, 2);
         card.addView(t);
