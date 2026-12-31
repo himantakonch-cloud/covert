@@ -165,6 +165,16 @@ final class Editor {
     View view() { return root; }
     CropView cropView() { return crop; }
 
+    /** for the screenshot test: open a tab and apply a look right away */
+    void tab(int which) { show(which); }
+    void lookNow(int k) {
+        look = k; markLook();
+        looked = Filters.apply(base, k);
+        for (int i = 0; i < Filters.NAMES.length; i++)
+            ((ImageView) ((LinearLayout) lookCards.get(i)).getChildAt(0)).setImageBitmap(Filters.apply(Images.thumb(base, 150), i));
+        crop.setBitmap(looked);
+    }
+
     // ------------------------------------------------------------------ tabs
 
     private void show(int which) {

@@ -139,11 +139,44 @@ class ScreenshotTest {
         val big = android.graphics.Bitmap.createScaledBitmap(page(false), 640, 905, true)
         val e = Editor(paparazzi.context, big, "Page 2 of 5", 0, object : Editor.Actions {
             override fun cancel() {}
-            override fun done(turns: Int, crop: android.graphics.RectF?) {}
+            override fun done(r: Editor.Result) {}
             override fun retake() {}
             override fun delete() {}
         })
         e.cropView().crop.set(0.06f, 0.05f, 0.94f, 0.88f)
         paparazzi.snapshot(e.view(), "edit_page")
+    }
+
+    @Test fun edit_colour() {
+        val big = android.graphics.Bitmap.createScaledBitmap(page(false), 640, 905, true).copy(Bitmap.Config.ARGB_8888, true)
+        val shade = Paint().apply {
+            shader = android.graphics.LinearGradient(0f, 0f, 640f, 905f, 0xFFE9DCC0.toInt(), 0xFF9A8A70.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.MULTIPLY)
+        }
+        Canvas(big).drawRect(0f, 0f, 640f, 905f, shade)
+        val e = Editor(paparazzi.context, big, "Page 2 of 5", 0, object : Editor.Actions {
+            override fun cancel() {}
+            override fun done(r: Editor.Result) {}
+            override fun retake() {}
+            override fun delete() {}
+        })
+        e.tab(1)
+        e.lookNow(Filters.CLEAN)
+        paparazzi.snapshot(e.view(), "edit_colour")
+    }
+
+    @Test fun edit_remove() {
+        val big = android.graphics.Bitmap.createScaledBitmap(page(false), 640, 905, true)
+        val e = Editor(paparazzi.context, big, "Page 2 of 5", 0, object : Editor.Actions {
+            override fun cancel() {}
+            override fun done(r: Editor.Result) {}
+            override fun retake() {}
+            override fun delete() {}
+        })
+        e.tab(3)
+        val s = CropView.Stroke(0.05f, 0xFFFFFFFF.toInt())
+        for (i in 0..20) s.pts.add(floatArrayOf(0.2f + i * 0.02f, 0.5f + (i % 3) * 0.004f))
+        e.cropView().strokes.add(s)
+        paparazzi.snapshot(e.view(), "edit_remove")
     }
 }
