@@ -97,12 +97,15 @@ final class Glass {
     }
 
     /** graphite glass, always dark: the big Scan card and the app logo */
-    static Drawable graphite(Context c, float radiusDp) {
+    static Drawable graphite(Context c, float radiusDp) { return graphite(c, radiusDp, true); }
+
+    static Drawable graphite(Context c, float radiusDp, boolean glowOn) {
         boolean n = night(c);
         Drawable g = layers(c, radiusDp,
                 new int[]{n ? 0xFF33363F : 0xFF2E313A, n ? 0xFF1E2026 : 0xFF1A1C22},
                 new int[]{0x24FFFFFF, 0x05FFFFFF, 0x00FFFFFF},
                 n ? 0x2EFFFFFF : 0x33FFFFFF);
+        if (!glowOn) return g;
         GradientDrawable glow = new GradientDrawable();
         glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         glow.setColors(new int[]{0x55FF8A4C, 0x00FF8A4C});
@@ -190,10 +193,10 @@ final class Glass {
             p.setShader(new LinearGradient(0, 0, w * 0.3f, h, night ? 0xFF0E0F13 : 0xFFF4F3F1, night ? 0xFF0B0C0F : 0xFFEDEDEF, Shader.TileMode.CLAMP));
             cv.drawRect(b, p);
             if (night) {
-                blob(cv, w * 0.05f, h * 0.04f, w * 0.85f, 0x40FF7A3C);
+                blob(cv, w * 0.05f, h * 0.04f, w * 0.85f, 0x26FF7A3C);
                 blob(cv, w * 1.0f, h * 0.32f, w * 0.80f, 0x663A3E4A);
                 blob(cv, w * 0.05f, h * 0.66f, w * 0.85f, 0x5C333743);
-                blob(cv, w * 0.95f, h * 0.98f, w * 0.70f, 0x24FF8A4C);
+                blob(cv, w * 0.95f, h * 0.98f, w * 0.70f, 0x14FF8A4C);
             } else {
                 blob(cv, w * 0.05f, h * 0.04f, w * 0.85f, 0x52FF9A5C);
                 blob(cv, w * 1.0f, h * 0.30f, w * 0.80f, 0x80C9CBD3);

@@ -86,7 +86,7 @@ final class Screen {
         // ---- title
         LinearLayout top = Ui.row(c);
         FrameLayout logo = Glass.mono(c, R.drawable.ic_doc, 0xFFFF8A4C, 42, 21);
-        logo.setBackground(Glass.graphite(c, 13));
+        logo.setBackground(Glass.graphite(c, 13, false));
         top.addView(logo);
         top.addView(Ui.gap(c, 12));
         LinearLayout titles = Ui.col(c);
