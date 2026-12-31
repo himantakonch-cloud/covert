@@ -111,7 +111,7 @@ final class Review {
         Ui.margins(nameBox, 0, 14, 0, 0);
         head.addView(nameBox);
 
-        TextView tip = Ui.text(c, "Tap a page to crop or turn it. Hold a page and drag it to change the order.", 12.5f, Ui.col(c, R.color.ink2), false);
+        TextView tip = Ui.text(c, "Tap a page to crop, turn, change colour or remove marks. Hold and drag a page to change the order.", 12.5f, Ui.col(c, R.color.ink2), false);
         Ui.margins(tip, 4, 10, 4, 0);
         head.addView(tip);
         col.addView(head);
@@ -277,10 +277,12 @@ final class Review {
         card.setMinimumHeight(dp(200));
         card.addView(Glass.mono(c, R.drawable.ic_add, Ui.col(c, R.color.accent), 48, 26));
         TextView t = Ui.text(c, "Add page", 15, ink(), true);
+        t.setGravity(Gravity.CENTER);
         Ui.margins(t, 0, 12, 0, 2);
         card.addView(t);
         TextView s = Ui.text(c, "Scan more pages", 12.5f, Ui.col(c, R.color.ink3), false);
-        card.addView(s);
+        s.setGravity(Gravity.CENTER);
+        card.addView(s, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.setClickable(true); card.setFocusable(true);
         card.setContentDescription("Add page");
         card.setOnClickListener(v -> a.addPages());

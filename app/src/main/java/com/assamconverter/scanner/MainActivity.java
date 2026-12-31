@@ -438,7 +438,7 @@ public class MainActivity extends AppCompatActivity {
                     @Override public void cancel() { closeEditor(); }
                     @Override public void retake() { retakeIndex = review.indexOf(p); mode = MODE_RETAKE; launchScanner(1); }
                     @Override public void delete() { deletePage(review.indexOf(p)); }
-                    @Override public void done(int turns, android.graphics.RectF crop) { applyEdit(p, turns, crop, editorUi.cropView().cropped()); }
+                    @Override public void done(Editor.Result r) { applyEdit(p, r); }
                 });
                 root.addView(editorUi.view(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 backCb.setEnabled(true);
@@ -450,23 +450,37 @@ public class MainActivity extends AppCompatActivity {
         if (editorUi != null) { root.removeView(editorUi.view()); editorUi = null; }
     }
 
-    /** keep a turn as a number; bake a crop into a new picture */
-    private void applyEdit(Review.Page p, int turns, android.graphics.RectF crop, boolean cropped) {
-        int rot = (p.rot + turns * 90) % 360;
-        if (!cropped) {
+    /** keep a turn as a number; bake a crop, colour look, brightness / contrast and removed marks into a new picture */
+    private void applyEdit(Review.Page p, Editor.Result r) {
+        int rot = (p.rot + r.turns * 90) % 360;
+        if (!r.changesPixels()) {
             p.rot = rot;
             closeEditor();
             if (reviewUi != null) reviewUi.update();
             return;
         }
-        showBusy("Cropping…");
+        showBusy("Saving your changes…");
         work.execute(() -> {
             try {
                 Bitmap bm = Images.turn(Images.load(this, Uri.fromFile(p.file), 3200), rot);
-                int x = Math.round(crop.left * bm.getWidth()), y = Math.round(crop.top * bm.getHeight());
-                int w = Math.max(1, Math.min(bm.getWidth() - x, Math.round(crop.width() * bm.getWidth())));
-                int h = Math.max(1, Math.min(bm.getHeight() - y, Math.round(crop.height() * bm.getHeight())));
-                Bitmap cut = Bitmap.createBitmap(bm, x, y, w, h);
+                // 1. colour look
+                if (r.look != Filters.ORIGINAL) { Bitmap f = Filters.apply(bm, r.look); bm.recycle(); bm = f; }
+                // 2. removed marks (painted in the paper colour, on the whole turned page)
+                if (!r.strokes.isEmpty()) {
+                    if (!bm.isMutable()) { Bitmap m = bm.copy(Bitmap.Config.ARGB_8888, true); bm.recycle(); bm = m; }
+                    CropView.paint(new android.graphics.Canvas(bm), r.strokes, bm.getWidth(), bm.getHeight());
+                }
+                // 3. brightness / contrast
+                bm = Filters.bakeAdjust(bm, r.brightness, r.contrast);
+                // 4. crop
+                Bitmap cut = bm;
+                if (r.cropped) {
+                    android.graphics.RectF crop = r.crop;
+                    int x = Math.round(crop.left * bm.getWidth()), y = Math.round(crop.top * bm.getHeight());
+                    int w = Math.max(1, Math.min(bm.getWidth() - x, Math.round(crop.width() * bm.getWidth())));
+                    int h = Math.max(1, Math.min(bm.getHeight() - y, Math.round(crop.height() * bm.getHeight())));
+                    cut = Bitmap.createBitmap(bm, x, y, w, h);
+                }
                 File f = new File(p.file.getParentFile(), "p" + System.nanoTime() + ".jpg");
                 try (OutputStream o = new FileOutputStream(f)) { cut.compress(Bitmap.CompressFormat.JPEG, 94, o); }
                 Bitmap th = Images.thumb(cut, 520);
@@ -480,7 +494,7 @@ public class MainActivity extends AppCompatActivity {
                     if (reviewUi != null) reviewUi.update();
                 });
             } catch (Throwable e) {
-                ui.post(() -> { hideBusy(); alert("Could not crop the page", String.valueOf(e.getMessage())); });
+                ui.post(() -> { hideBusy(); alert("Could not save the changes", String.valueOf(e.getMessage())); });
             }
         });
     }
